@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agent Quota Monitor · 多平台 AI Agent 账号额度监控台</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M4 13a8 8 0 0 1 16 0" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M12 13l4.5-4.5" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round"/>
+            <circle cx="12" cy="13" r="2.2" fill="currentColor"/>
+            <path d="M6 18h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity="0.6"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Agent Quota Monitor</div>
+          <div class="brand-sub">多平台 · 多账号 AI Agent 额度与余额统一监控台</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="poll-pill" id="pollStatusPill" title="页面自动刷新倒计时">
+          <span class="pulse-dot"></span>
+          <span id="pollCountdownText">自动同步: 30s</span>
+        </div>
+
+        <button class="btn btn-primary" id="btnAddAccount">
+          <span>＋ 添加账号</span>
+        </button>
+        <button class="btn btn-secondary" id="btnBatchImport">
+          <span>批量导入</span>
+        </button>
+        <button class="btn btn-secondary" id="btnDiscover">
+          <span>扫描本机 CLI</span>
+        </button>
+        <button class="btn btn-secondary" id="btnRefreshAll" title="立即并发刷新所有启用账号">
+          <span id="refreshAllLabel">↻ 全部刷新</span>
+        </button>
+        <button class="btn btn-ghost" id="btnDemoToggle">加载演示</button>
+        <button class="btn btn-ghost" id="btnPrivacyToggle" title="隐藏账号邮箱与余额数字">👁 隐私模式</button>
+        <button class="btn btn-ghost" id="btnSettings" title="全局阈值与轮询设置">⚙ 设置</button>
+        <button class="btn btn-ghost" id="btnThemeToggle" title="切换深色/浅色主题">☀ 浅色</button>
+      </div>
+    </header>
+
+    <!-- Demo Banner (shown only when demo data is active) -->
+    <div class="demo-banner hidden" id="demoBanner">
+      <div class="demo-banner-left">
+        <span class="demo-badge">DEMO 演示数据</span>
+        <span>当前包含 Codex (3账号)、Gemini CLI (2账号)、DeepSeek (2账号)、DSH、Hermes (2账号)、Claude Code (2账号) 等模拟账号，方便预览多账号对比与推荐切换效果。</span>
+      </div>
+      <div class="demo-banner-actions">
+        <button class="btn btn-sm btn-secondary" id="btnBannerDiscover">扫描真实本机账号</button>
+        <button class="btn btn-sm btn-danger-ghost" id="btnClearDemo">清除演示数据</button>
+      </div>
+    </div>
+
+    <!-- KPI Strip -->
+    <section class="kpi-grid" id="kpiGrid">
+      <div class="kpi-card">
+        <div class="kpi-label">监控账号总览</div>
+        <div class="kpi-value" id="kpiTotalAccounts">0</div>
+        <div class="kpi-meta" id="kpiHealthMeta">在线 0 · 告警 0 · 限流/异常 0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">订阅窗口平均余量</div>
+        <div class="kpi-value" id="kpiAvgRemaining">--</div>
+        <div class="kpi-meta" id="kpiNextReset">最近重置: --</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">API 账户余额汇总</div>
+        <div class="kpi-value sensitive" id="kpiBalances">--</div>
+        <div class="kpi-meta" id="kpiBalanceSub">按 CNY / USD 分币种实时合计</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">已接入 Agent 平台</div>
+        <div class="kpi-value" id="kpiPlatforms">0 / 19</div>
+        <div class="kpi-meta">支持同平台多账号与自定义 HTTP 扩展</div>
+      </div>
+    </section>
+
+    <!-- Filter & View Toolbar -->
+    <section class="toolbar">
+      <div class="toolbar-row">
+        <div class="category-tabs" id="categoryTabs">
+          <button class="tab-btn active" data-cat="all">全部平台</button>
+          <button class="tab-btn" data-cat="core_agent">核心 Agent</button>
+          <button class="tab-btn" data-cat="api_wallet">API 余额</button>
+          <button class="tab-btn" data-cat="coding_plan">Coding 套餐</button>
+          <button class="tab-btn" data-cat="custom">中转/自定义</button>
+        </div>
+
+        <div class="toolbar-right">
+          <div class="search-box">
+            <input type="search" id="searchInput" placeholder="搜索账号名称、平台、备注或分组..." />
+          </div>
+          <select id="statusFilter" class="select-compact" aria-label="按状态筛选">
+            <option value="all">全部状态</option>
+            <option value="healthy">仅正常</option>
+            <option value="warning">仅告警</option>
+            <option value="limited">限流 / 耗尽 / 异常</option>
+          </select>
+          <div class="view-switcher" role="group" aria-label="视图切换">
+            <button class="view-btn active" data-view="grouped">按平台分组</button>
+            <button class="view-btn" data-view="grid">卡片平铺</button>
+            <button class="view-btn" data-view="table">紧凑表格</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="provider-chips" id="providerChips"></div>
+    </section>
+
+    <!-- Main Dashboard Container -->
+    <main class="main-content" id="mainContent">
+      <div class="empty-state" id="emptyState">
+        <div class="empty-icon">📡</div>
+        <h2>还没有配置任何 Agent 账号</h2>
+        <p>你可以一键扫描本机已登录的 Codex、Gemini CLI、Hermes、Claude Code 凭证，或者手动添加多组 API Key，也可以先加载演示数据体验界面。</p>
+        <div class="empty-actions">
+          <button class="btn btn-primary" id="btnEmptyAdd">＋ 添加第一个账号</button>
+          <button class="btn btn-secondary" id="btnEmptyDiscover">扫描本机 CLI</button>
+          <button class="btn btn-ghost" id="btnEmptyDemo">加载演示数据</button>
+        </div>
+      </div>
+      <div id="accountsViewport"></div>
+    </main>
+  </div>
+
+  <!-- Add / Edit Account Modal -->
+  <div class="modal-backdrop hidden" id="accountModalBackdrop">
+    <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="accountModalTitle">
+      <div class="modal-header">
+        <h3 id="accountModalTitle">添加 Agent 账号</h3>
+        <button class="icon-btn" data-close="accountModalBackdrop" aria-label="关闭">✕</button>
+      </div>
+      <form id="accountForm" class="modal-body">
+        <input type="hidden" id="editAccountId" />
+
+        <div class="form-section" id="providerPickerSection">
+          <label class="field-label">选择平台 <span class="req">*</span></label>
+          <input type="text" id="providerSearchInput" class="input-sm" placeholder="筛选平台名称（如 codex、gemini、deepseek、hermes、claude...）" />
+          <div class="provider-picker-grid" id="providerPickerGrid"></div>
+        </div>
+
+        <div class="provider-doc-hint hidden" id="providerDocHint"></div>
+
+        <div class="form-grid-2">
+          <div class="field">
+            <label class="field-label" for="accLabel">账号别名 <span class="req">*</span></label>
+            <input type="text" id="accLabel" required placeholder="例如：Codex 主力号 / DeepSeek 生产 Key" />
+          </div>
+          <div class="field">
+            <label class="field-label" for="accGroupTag">分组标签（可选）</label>
+            <input type="text" id="accGroupTag" placeholder="例如：主力开发、备用号池、团队" />
+          </div>
+        </div>
+
+        <div class="form-grid-3">
+          <div class="field" id="authModeField">
+            <label class="field-label" for="accAuthMode">认证方式</label>
+            <select id="accAuthMode"></select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="accPollInterval">轮询间隔 (秒)</label>
+            <input type="number" id="accPollInterval" min="15" max="86400" value="120" />
+          </div>
+          <div class="field">
+            <label class="field-label" for="accWarningThreshold">告警阈值 (%)</label>
+            <input type="number" id="accWarningThreshold" min="10" max="100" value="75" />
+          </div>
+        </div>
+
+        <div id="dynamicCredentialFields" class="dynamic-fields"></div>
+        <div id="dynamicConfigFields" class="dynamic-fields"></div>
+
+        <div class="field">
+          <label class="field-label" for="accNotes">备注（可选）</label>
+          <input type="text" id="accNotes" placeholder="记录用途、绑定邮箱或切换说明..." />
+        </div>
+
+        <div class="modal-footer">
+          <label class="checkbox-inline">
+            <input type="checkbox" id="accTestNow" checked />
+            <span>保存后立即探测额度</span>
+          </label>
+          <div class="footer-btns">
+            <button type="button" class="btn btn-ghost" data-close="accountModalBackdrop">取消</button>
+            <button type="submit" class="btn btn-primary" id="btnSaveAccount">保存账号</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Batch Import Modal -->
+  <div class="modal-backdrop hidden" id="batchModalBackdrop">
+    <div class="modal modal-md" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3>批量导入多账号</h3>
+        <button class="icon-btn" data-close="batchModalBackdrop" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid-2">
+          <div class="field">
+            <label class="field-label" for="batchProvider">目标平台</label>
+            <select id="batchProvider"></select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="batchGroupTag">统一分组标签</label>
+            <input type="text" id="batchGroupTag" value="批量号池" />
+          </div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="batchFormat">导入格式</label>
+          <select id="batchFormat">
+            <option value="keys">每行一个 Key（支持「名称,Key」或纯 Key）</option>
+            <option value="paths">每行一个本地凭证文件路径（适合多套 Codex/Gemini auth.json）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="field-label" for="batchTextarea">账号列表</label>
+          <textarea id="batchTextarea" rows="8" placeholder="示例 (每行一条):&#10;DeepSeek 主力,sk-xxxx1111&#10;DeepSeek 备用,sk-xxxx2222&#10;或路径模式:&#10;Codex 账号1,~/.codex/auth.json&#10;Codex 账号2,~/.codex-work/auth.json"></textarea>
+        </div>
+        <div class="modal-footer">
+          <span class="hint-text">所有凭证仅保存在本地 SQLite，不会上传至任何第三方。</span>
+          <div class="footer-btns">
+            <button type="button" class="btn btn-ghost" data-close="batchModalBackdrop">取消</button>
+            <button type="button" class="btn btn-primary" id="btnSubmitBatch">开始批量导入并刷新</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Local CLI Discovery Modal -->
+  <div class="modal-backdrop hidden" id="discoverModalBackdrop">
+    <div class="modal modal-lg" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3>扫描本机 CLI 凭证与环境变量</h3>
+        <button class="icon-btn" data-close="discoverModalBackdrop" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="hint-text">
+          只读扫描本机 <code>~/.codex*</code>、<code>~/.gemini*</code>、<code>~/.hermes*</code>、<code>~/.claude*</code>、<code>~/.local/share/opencode</code> 及常见 API Key 环境变量。若你把多账号放在自定义目录，请在下方补充路径（逗号分隔）。
+        </p>
+        <div class="discover-bar">
+          <input type="text" id="discoverExtraPaths" placeholder="额外扫描目录，例如: ~/accounts/codex-2, ~/accounts/gemini-work" />
+          <button class="btn btn-secondary" id="btnRescanLocal">重新扫描</button>
+        </div>
+        <div id="discoverList" class="discover-list"></div>
+        <div class="modal-footer">
+          <span class="hint-text" id="discoverSummaryText">正在扫描...</span>
+          <div class="footer-btns">
+            <button type="button" class="btn btn-ghost" data-close="discoverModalBackdrop">关闭</button>
+            <button type="button" class="btn btn-primary" id="btnImportSelected">导入选中账号</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop hidden" id="settingsModalBackdrop">
+    <div class="modal modal-md" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3>监控与告警设置</h3>
+        <button class="icon-btn" data-close="settingsModalBackdrop" aria-label="关闭">✕</button>
+      </div>
+      <form id="settingsForm" class="modal-body">
+        <div class="form-grid-2">
+          <div class="field">
+            <label class="field-label" for="setGlobalPoll">默认后台轮询间隔 (秒)</label>
+            <input type="number" id="setGlobalPoll" min="30" max="86400" value="120" />
+          </div>
+          <div class="field">
+            <label class="field-label" for="setUiRefresh">页面自动刷新间隔 (秒)</label>
+            <input type="number" id="setUiRefresh" min="10" max="600" value="30" />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label class="field-label" for="setWarnPct">默认用量告警阈值 (%)</label>
+            <input type="number" id="setWarnPct" min="10" max="99" value="75" />
+          </div>
+          <div class="field">
+            <label class="field-label" for="setCritPct">严重告警阈值 (%)</label>
+            <input type="number" id="setCritPct" min="50" max="100" value="90" />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label class="field-label" for="setLowCny">CNY 低余额提醒阈值 (¥)</label>
+            <input type="number" step="0.5" id="setLowCny" min="0" value="10" />
+          </div>
+          <div class="field">
+            <label class="field-label" for="setLowUsd">USD 低余额提醒阈值 ($)</label>
+            <input type="number" step="0.5" id="setLowUsd" min="0" value="2" />
+          </div>
+        </div>
+        <div class="drawer-section" id="systemInfoBox">
+          <h4>桌面软件与开机自启</h4>
+          <div id="systemInfoText" class="hint-text" style="margin-bottom:10px">正在读取系统信息...</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <span id="autostartStatusText" class="hint-text">开机自启：检测中...</span>
+            <button type="button" class="btn btn-sm btn-secondary" id="btnToggleAutostart">开启开机自启</button>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <a href="/api/export" target="_blank" class="btn btn-ghost">导出脱敏配置 JSON</a>
+          <div class="footer-btns">
+            <button type="button" class="btn btn-ghost" data-close="settingsModalBackdrop">取消</button>
+            <button type="submit" class="btn btn-primary">保存设置</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Account Detail Drawer -->
+  <div class="drawer-backdrop hidden" id="detailDrawerBackdrop">
+    <aside class="drawer" role="dialog" aria-modal="true">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-provider" id="drawerProviderTag">Provider</div>
+          <h3 id="drawerAccountTitle">账号详情</h3>
+        </div>
+        <div class="drawer-header-actions">
+          <button class="btn btn-sm btn-secondary" id="btnDrawerRefresh">↻ 立即刷新</button>
+          <button class="btn btn-sm btn-ghost" id="btnDrawerEdit">编辑</button>
+          <button class="icon-btn" data-close="detailDrawerBackdrop" aria-label="关闭">✕</button>
+        </div>
+      </div>
+      <div class="drawer-body" id="drawerBody"></div>
+    </aside>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "agent-quota-monitor"
+version = "1.0.0"
+description = "Cross-platform local-first AI Agent & multi-account quota monitor (Codex, Gemini, DeepSeek, DSH, Hermes, Claude Code, etc.)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = []
+
+[project.optional-dependencies]
+desktop = [
+  "pywebview>=5.0",
+  "pystray>=0.19.5",
+  "Pillow>=10.0",
+  "pyobjc-framework-Cocoa>=10.0; sys_platform == 'darwin'",
+  "pyobjc-framework-WebKit>=10.0; sys_platform == 'darwin'",
+]
+build = [
+  "pyinstaller>=6.10",
+]
+
+[project.scripts]
+agent-quota-monitor = "cli:main"
+aqm = "cli:main"
+
+[project.gui-scripts]
+agent-quota-monitor-desktop = "desktop_app:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["backend"]
+include = ["cli.py", "desktop_app.py", "server.py"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"static" = "backend/_bundled/static"
+"assets" = "backend/_bundled/assets"
+"cli.py" = "cli.py"
+"desktop_app.py" = "desktop_app.py"
+"server.py" = "server.py"
