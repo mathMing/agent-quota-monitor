@@ -145,7 +145,7 @@ python3 -m unittest discover -s tests -v
 python3 packaging/build.py
 ```
 
-本项目通过 [release.yml](.github/workflows/release.yml) 在 GitHub Actions 上自动针对 `macos-14`、`windows-latest`、`ubuntu-latest` 进行三端编译与发布。
+本项目通过 [release.yml](.github/workflows/release.yml) 在 GitHub Actions 上自动针对 `macos-15`、`windows-latest`、`ubuntu-latest` 进行三端编译与发布。
 
 ## License
 
